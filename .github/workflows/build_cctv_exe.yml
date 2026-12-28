@@ -1,10 +1,18 @@
-name: Build CCTV Portable EXE
+name: Build and Release CCTV Planner
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Версия релиза (тег)'
+        required: true
+        default: 'v1.0'
+
+permissions:
+  contents: write
 
 jobs:
-  build-windows-exe:
+  build-and-release:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -61,14 +69,27 @@ jobs:
         shell: cmd
         run: pyinstaller --noconfirm --onefile --windowed --name "CCTV_Planner" --icon "cctv_icon.ico" --add-data "cctv_icon.ico;." --hidden-import "cctv_tools" --hidden-import "cctv_gost_pdf" --hidden-import "openpyxl" --hidden-import "reportlab" --hidden-import "cv2" cctv_planner.py
 
-      - name: Prepare Release Folder
+      - name: Prepare Release Files
         run: |
           New-Item -ItemType Directory -Force -Path release_pkg
           Copy-Item "dist/CCTV_Planner.exe" -Destination "release_pkg/"
           if (Test-Path "CCTV_Planner_User_Guide.pdf") { Copy-Item "CCTV_Planner_User_Guide.pdf" -Destination "release_pkg/" }
 
-      - name: Upload Portable Package
+      - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
           name: CCTV_Planner_Portable_Package
           path: release_pkg/
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: "CCTV Проектировщик ${{ inputs.release_tag }} (Portable EXE + Руководство)"
+          body: |
+            Автономная сборка **CCTV Проектировщик** для Windows 10/11 (не требует установки).
+            - **CCTV_Planner.exe** — исполняемый файл программы;
+            - **CCTV_Planner_User_Guide.pdf** — руководство пользователя со схемами и шаблоном импорта прайса.
+          files: release_pkg/*
+          draft: false
+          prerelease: false
