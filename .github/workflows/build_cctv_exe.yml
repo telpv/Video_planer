@@ -1,0 +1,74 @@
+name: Build CCTV Portable EXE
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11.7
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11.7'
+
+      - name: Install dependencies and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install "PySide6==6.7.3" openpyxl reportlab opencv-python-headless numpy pyinstaller
+
+      - name: Generate Icon and User Guide PDF
+        run: |
+          python -c "
+          import sys
+          from pathlib import Path
+          from PySide6.QtCore import QPointF, QRectF, Qt
+          from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPen
+          from PySide6.QtWidgets import QApplication
+
+          app = QApplication(sys.argv)
+          canvas = QImage(256, 256, QImage.Format_ARGB32)
+          canvas.fill(Qt.transparent)
+          p = QPainter(canvas)
+          p.setRenderHint(QPainter.Antialiasing)
+
+          src = next((n for n in ('logo.png', 'logo.jpg', 'logo.jpeg', 'logo.webp') if Path(n).exists()), None)
+          if src:
+              img = QImage(src).scaled(256, 256, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+              p.drawImage((256 - img.width()) // 2, (256 - img.height()) // 2, img)
+          else:
+              p.setBrush(QBrush(QColor(30, 58, 138)))
+              p.setPen(Qt.NoPen)
+              p.drawRoundedRect(QRectF(12, 12, 232, 232), 48, 48)
+              p.setPen(QPen(QColor(255, 255, 255), 14))
+              p.setBrush(Qt.NoBrush)
+              p.drawEllipse(QPointF(128, 128), 68, 68)
+              p.setBrush(QBrush(QColor(59, 130, 246)))
+              p.drawEllipse(QPointF(128, 128), 32, 32)
+              p.setBrush(QBrush(QColor(239, 68, 68)))
+              p.setPen(Qt.NoPen)
+              p.drawEllipse(QPointF(186, 68), 12, 12)
+          p.end()
+          canvas.save('cctv_icon.ico', 'ICO')
+          print('Icon cctv_icon.ico created')
+          "
+          if (Test-Path "make_cctv_guide_pdf.py") { python make_cctv_guide_pdf.py }
+
+      - name: Build single-file EXE
+        shell: cmd
+        run: pyinstaller --noconfirm --onefile --windowed --name "CCTV_Planner" --icon "cctv_icon.ico" --add-data "cctv_icon.ico;." --hidden-import "cctv_tools" --hidden-import "cctv_gost_pdf" --hidden-import "openpyxl" --hidden-import "reportlab" --hidden-import "cv2" cctv_planner.py
+
+      - name: Prepare Release Folder
+        run: |
+          New-Item -ItemType Directory -Force -Path release_pkg
+          Copy-Item "dist/CCTV_Planner.exe" -Destination "release_pkg/"
+          if (Test-Path "CCTV_Planner_User_Guide.pdf") { Copy-Item "CCTV_Planner_User_Guide.pdf" -Destination "release_pkg/" }
+
+      - name: Upload Portable Package
+        uses: actions/upload-artifact@v4
+        with:
+          name: CCTV_Planner_Portable_Package
+          path: release_pkg/
