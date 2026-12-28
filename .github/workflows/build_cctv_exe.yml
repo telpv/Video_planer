@@ -29,6 +29,8 @@ jobs:
           pip install "PySide6==6.7.3" openpyxl reportlab opencv-python-headless numpy pyinstaller
 
       - name: Generate Icon and User Guide PDF
+        env:
+          PYTHONUTF8: 1
         run: |
           python -c "
           import sys
